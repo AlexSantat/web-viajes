@@ -1,5 +1,6 @@
 services:
-  web:
+  # Nombre propio: en la red compartida, uno genérico como "web" podría chocar con otro contenedor.
+  web-viajes:
     build: .
     restart: unless-stopped
     init: true
@@ -10,11 +11,18 @@ services:
       PORT: "3000"
     volumes:
       - ./datos:/datos
-    # Solo accesible desde el propio servidor; a internet sale por nginx.
+    # Solo para comprobaciones desde el servidor; a internet sale por Nginx Proxy Manager.
     ports:
       - "127.0.0.1:${PUERTO:-3000}:3000"
+    networks:
+      - proxy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/salud"]
       interval: 30s
       timeout: 5s
       start_period: 5s
+
+networks:
+  proxy:
+    external: true
+    name: ${RED_PROXY:?indica en .env la red de Nginx Proxy Manager}
