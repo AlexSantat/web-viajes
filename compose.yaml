@@ -1,19 +1,12 @@
+# Stack para Portainer. Instrucciones en README.md.
 services:
   # Nombre propio: en la red compartida, uno genérico como "web" podría chocar con otro contenedor.
   web-viajes:
-    build: .
+    image: ghcr.io/alexsantat/web-viajes:latest
     restart: unless-stopped
     init: true
-    # Debe coincidir con el dueño de ./datos (id -u e id -g).
-    user: "${USUARIO:-1000:1000}"
-    environment:
-      CARPETA_DATOS: /datos
-      PORT: "3000"
     volumes:
-      - ./datos:/datos
-    # Solo para comprobaciones desde el servidor; a internet sale por Nginx Proxy Manager.
-    ports:
-      - "127.0.0.1:${PUERTO:-3000}:3000"
+      - datos:/datos
     networks:
       - proxy
     healthcheck:
@@ -22,7 +15,11 @@ services:
       timeout: 5s
       start_period: 5s
 
+volumes:
+  datos:
+    name: web-viajes-datos
+
 networks:
   proxy:
     external: true
-    name: ${RED_PROXY:?indica en .env la red de Nginx Proxy Manager}
+    name: ${RED_PROXY:?indica la red de Nginx Proxy Manager}

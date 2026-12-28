@@ -1,0 +1,34 @@
+name: Imagen
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/app:ro" -w /app node:26-alpine node --test
+      - run: docker build .
+
+  publicar:
+    if: github.event_name == 'push'
+    needs: probar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGEN: ghcr.io/alexsantat/web-viajes
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGEN:latest" -t "$IMAGEN:$GITHUB_SHA" .
+      - run: docker push --all-tags "$IMAGEN"
