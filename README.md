@@ -1,6 +1,8 @@
 # Web de viajes
 
-Web familiar para planificar viajes. De momento tiene las cuentas de la familia: entrar, salir y crear usuarios. Los viajes llegarán después.
+Web familiar para planificar viajes. Cada persona entra con su cuenta, crea viajes contestando preguntas y ve solo los suyos. Crear el planning a partir de las respuestas llegará después.
+
+Las preguntas y sus ramas están en `src/preguntas.js`.
 
 ## Desplegar con Portainer
 

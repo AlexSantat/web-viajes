@@ -4,6 +4,8 @@ import { extname } from 'node:path';
 import { crearCuentas, DURACION, ErrorDeCuenta } from './cuentas.js';
 import { crearLimite } from './limite.js';
 import * as paginas from './paginas.js';
+import { interpretar, RespuestaNoValida, siguiente, visibles } from './preguntas.js';
+import { crearViajes } from './viajes.js';
 
 const TIPOS = { '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const carpeta = new URL('./publico/', import.meta.url);
@@ -40,6 +42,7 @@ function mismoOrigen(req) {
 
 export function crearServidor(almacen, { limite = crearLimite() } = {}) {
   const cuentas = crearCuentas(almacen.db);
+  const viajes = crearViajes(almacen.db);
 
   async function atender(req, res) {
     const enviar = (estado, tipo, cuerpo, extra = {}) => {
@@ -107,7 +110,31 @@ export function crearServidor(almacen, { limite = crearLimite() } = {}) {
       cuentas.salir(testigo);
       return ir('/entrar', galleta('', 0));
     }
-    if (leer && ruta === '/') return html(paginas.viajes(usuario));
+    if (leer && ruta === '/') return html(paginas.viajes(usuario, viajes.listar(usuario.id)));
+
+    const enViaje = /^\/viajes\/(nuevo|\d{1,15})(?:\/([a-z]+))?$/.exec(ruta);
+    if (enViaje) {
+      const [, id, idPregunta] = enViaje;
+      const viaje = id === 'nuevo' ? { respuestas: {} } : viajes.ver(usuario.id, Number(id));
+      if (!viaje) return texto(404, 'No encontrado');
+      const falta = siguiente(viaje.respuestas);
+      if (!idPregunta) {
+        if (!leer) return texto(405, 'Método no permitido');
+        return falta ? ir(`/viajes/${id}/${falta.id}`) : html(paginas.resumen(usuario, viaje));
+      }
+      // Un viaje nuevo empieza por la primera; en los demás, solo las que tocan según las respuestas.
+      const q = visibles(viaje.respuestas).find((x) => x.id === idPregunta);
+      if (!q || (!viaje.id && q !== falta)) return ir(`/viajes/${id}`);
+      if (leer) return html(paginas.pregunta(usuario, viaje, q));
+      try {
+        const respuestas = { ...viaje.respuestas, [q.id]: interpretar(q, datos) };
+        if (viaje.id) viajes.guardar(viaje.id, respuestas);
+        return ir(`/viajes/${viaje.id ?? viajes.crear(usuario.id, respuestas)}`);
+      } catch (error) {
+        if (!(error instanceof RespuestaNoValida)) throw error;
+        return html(paginas.pregunta(usuario, viaje, q, error.message), 400);
+      }
+    }
 
     if (usuario.admin && ruta.startsWith('/cuentas')) {
       const mostrar = (mensaje, estado) => html(paginas.cuentas(usuario, cuentas.listar(), mensaje), estado);

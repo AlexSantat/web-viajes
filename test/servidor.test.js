@@ -63,7 +63,7 @@ test('entrar, ver lo propio y cerrar sesión', async (t) => {
   const { res, cookie } = await entrar(' ANA ', 'clave-de-ana', { 'x-forwarded-proto': 'https' });
   assert.equal(res.status, 303);
   assert.match(res.headers.get('set-cookie'), /HttpOnly; SameSite=Lax; .*Secure/);
-  assert.match(await (await ver('/', cookie)).text(), /Sesión de ana/);
+  assert.match(await (await ver('/', cookie)).text(), /Viajes de Ana</);
 
   await enviar('/salir', {}, cookie);
   assert.equal((await ver('/', cookie)).status, 303);
@@ -81,7 +81,7 @@ test('solo quien administra crea cuentas y cambia contraseñas', async (t) => {
   const luis = (await entrar('luis', 'clave-de-luis')).cookie;
   assert.equal((await ver('/cuentas', luis)).status, 404);
   assert.equal((await enviar('/cuentas', { usuario: 'eva', clave: 'clave-de-eva' }, luis)).status, 404);
-  const { id } = almacen.db.prepare("SELECT id FROM usuarios WHERE nombre = 'luis'").get();
+  const { id } = almacen.db.prepare("SELECT id FROM usuarios WHERE entrada = 'luis'").get();
   assert.equal((await enviar('/cuentas/clave', { id: 1, clave: 'robada-robada' }, luis)).status, 404);
 
   assert.equal((await enviar('/cuentas/clave', { id, clave: 'clave-nueva' }, ana)).status, 200);
@@ -106,4 +106,78 @@ test('frena a quien prueba contraseñas, sin bloquear a los demás', async (t) =
   assert.deepEqual(intentos.map(({ res }) => res.status).sort(), [401, 401, 429, 429]);
   assert.equal((await entrar('ana', 'clave-de-ana', malo)).res.status, 429);
   assert.equal((await entrar('ana', 'clave-de-ana', { 'x-real-ip': '203.0.113.2' })).res.status, 303);
+});
+
+test('un viaje se crea contestando y sigue la rama elegida', async (t) => {
+  const { ver, enviar, entrar } = await arrancar(t);
+  const { cookie } = await entrar('ana', 'clave-de-ana');
+  const contestar = (ruta, datos) => enviar(ruta, datos, cookie);
+  const destino = async (ruta) => (await ver(ruta, cookie)).headers.get('location');
+
+  assert.equal((await contestar('/viajes/nuevo/quien', { valor: 'Con extraños' })).status, 400);
+  assert.match(await (await ver('/', cookie)).text(), /Aún no tienes viajes/);
+
+  const viaje = (await contestar('/viajes/nuevo/quien', { valor: 'Con amigos' })).headers.get('location');
+  assert.equal(await destino(viaje), `${viaje}/cuantos`);
+  const pasos = [
+    ['cuantos', { adultos: 2, ninos: 1 }],
+    ['medio', { valor: 'En coche' }],
+    ['busca', { valor: 'Visitar una ciudad' }],
+    ['ciudad', { valor: '<b>Granada</b>' }],
+    ['gustos', [['valor', 'Comida'], ['valor', 'Cultura']]],
+    ['alrededor', { valor: 'Solo la ciudad' }],
+    ['salida', { valor: 'Madrid' }],
+    ['fechas', { ida: '2027-03-05', vuelta: '2027-03-07' }],
+    ['dinero', { valor: 'Normal' }],
+    ['dormir', { valor: 'Hotel' }],
+    ['paradas', { alt: 1 }],
+    ['ritmo', { valor: 'Tranquilo' }],
+    ['extra', { alt: 1 }],
+  ];
+  for (const [id, datos] of pasos) {
+    assert.equal(await destino(viaje), `${viaje}/${id}`);
+    assert.equal((await contestar(`${viaje}/${id}`, datos)).status, 303);
+  }
+  const resumen = await (await ver(viaje, cookie)).text();
+  for (const x of ['2 adultos y 1 niño', 'Cultura, Comida', '5–7 de marzo de 2027', 'No hace falta', '&#60;b&#62;Granada']) {
+    assert.ok(resumen.includes(x), x);
+  }
+
+  // Al cambiar de rama pregunta lo que falta y deja de mostrar lo de la anterior.
+  await contestar(`${viaje}/busca`, { valor: 'Hacer una actividad' });
+  assert.equal(await destino(viaje), `${viaje}/actividad`);
+  await contestar(`${viaje}/actividad`, { valor: 'Entretenimiento' });
+  assert.equal(await destino(viaje), `${viaje}/plan`);
+  await contestar(`${viaje}/plan`, { valor: 'Teatro' });
+  await contestar(`${viaje}/donde`, { alt: 1 });
+  assert.doesNotMatch(await (await ver(viaje, cookie)).text(), /Granada/);
+});
+
+test('rechaza respuestas no válidas', async (t) => {
+  const { enviar, entrar } = await arrancar(t);
+  const { cookie } = await entrar('ana', 'clave-de-ana');
+  const viaje = (await enviar('/viajes/nuevo/quien', { valor: 'Con amigos' }, cookie)).headers.get('location');
+  const malas = [
+    ['cuantos', { adultos: 0, ninos: 2 }],
+    ['cuantos', { adultos: '-1', ninos: 0 }],
+    ['fechas', { ida: '2027-03-07', vuelta: '2027-03-05' }],
+    ['fechas', { ida: '2027-02-30', vuelta: '2027-03-05' }],
+    ['paradas', {}],
+    ['salida', { valor: '   ' }],
+    ['salida', { valor: 'x'.repeat(201) }],
+  ];
+  for (const [id, datos] of malas) assert.equal((await enviar(`${viaje}/${id}`, datos, cookie)).status, 400, id);
+});
+
+test('nadie ve ni cambia los viajes de otra persona', async (t) => {
+  const { ver, enviar, entrar } = await arrancar(t);
+  const ana = (await entrar('ana', 'clave-de-ana')).cookie;
+  await enviar('/cuentas', { usuario: 'Luis', clave: 'clave-de-luis' }, ana);
+  const luis = (await entrar('luis', 'clave-de-luis')).cookie;
+  const viaje = (await enviar('/viajes/nuevo/quien', { valor: 'Solo' }, luis)).headers.get('location');
+
+  assert.equal((await ver(viaje, ana)).status, 404);
+  assert.equal((await enviar(`${viaje}/quien`, { valor: 'En pareja' }, ana)).status, 404);
+  assert.match(await (await ver('/', ana)).text(), /Aún no tienes viajes/);
+  assert.match(await (await ver(`${viaje}/medio`, luis)).text(), /¿Cómo te vas a mover\?/);
 });

@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS usuarios (
     id INTEGER PRIMARY KEY,
-    nombre TEXT NOT NULL UNIQUE,
+    nombre TEXT NOT NULL,
+    entrada TEXT NOT NULL UNIQUE,
     clave TEXT NOT NULL,
     admin INTEGER NOT NULL DEFAULT 0
   ) STRICT;
@@ -13,6 +14,11 @@ const ESQUEMA = `
     huella TEXT PRIMARY KEY,
     usuario_id INTEGER NOT NULL REFERENCES usuarios (id) ON DELETE CASCADE,
     caduca INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS viajes (
+    id INTEGER PRIMARY KEY,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios (id) ON DELETE CASCADE,
+    respuestas TEXT NOT NULL
   ) STRICT;
 `;
 

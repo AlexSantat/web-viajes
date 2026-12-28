@@ -20,6 +20,7 @@ async function coincide(clave, guardada) {
 }
 
 const huella = (testigo) => createHash('sha256').update(testigo).digest('hex');
+// Con lo que se entra: da igual escribirlo en mayúsculas o minúsculas.
 const normalizar = (nombre) => nombre.normalize('NFC').trim().toLowerCase();
 
 function validarClave(clave) {
@@ -28,23 +29,23 @@ function validarClave(clave) {
 }
 
 export function crearCuentas(db) {
-  const porNombre = db.prepare('SELECT * FROM usuarios WHERE nombre = ?');
+  const porNombre = db.prepare('SELECT * FROM usuarios WHERE entrada = ?');
   const senuelo = cifrar(randomBytes(16).toString('hex'));
 
   return {
     hayAlguna: () => db.prepare('SELECT 1 FROM usuarios LIMIT 1').get() !== undefined,
-    listar: () => db.prepare('SELECT id, nombre, admin FROM usuarios ORDER BY nombre').all(),
+    listar: () => db.prepare('SELECT id, nombre, admin FROM usuarios ORDER BY entrada').all(),
 
     async crear(nombre, clave, { admin = false } = {}) {
-      const limpio = normalizar(nombre);
+      const limpio = nombre.normalize('NFC').trim();
       if (!/^[\p{L}\p{N}._-]{2,30}$/u.test(limpio)) {
         throw new ErrorDeCuenta('El usuario debe tener entre 2 y 30 letras o números, sin espacios.');
       }
       validarClave(clave);
       const cifrada = await cifrar(clave);
       const { changes } = db
-        .prepare('INSERT INTO usuarios (nombre, clave, admin) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-        .run(limpio, cifrada, admin ? 1 : 0);
+        .prepare('INSERT INTO usuarios (nombre, entrada, clave, admin) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
+        .run(limpio, normalizar(limpio), cifrada, admin ? 1 : 0);
       if (!changes) throw new ErrorDeCuenta(`Ya existe el usuario ${limpio}.`);
       return limpio;
     },
