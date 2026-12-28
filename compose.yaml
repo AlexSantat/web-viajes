@@ -5,6 +5,10 @@ services:
     image: ghcr.io/alexsantat/web-viajes:latest
     restart: unless-stopped
     init: true
+    environment:
+      # Solo se usan para crear la primera cuenta, cuando aún no hay ninguna.
+      ADMIN_USUARIO: ${ADMIN_USUARIO:-}
+      ADMIN_CLAVE: ${ADMIN_CLAVE:-}
     volumes:
       - datos:/datos
     networks:
