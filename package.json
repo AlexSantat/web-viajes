@@ -1,0 +1,10 @@
+{
+  "name": "web-viajes",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}

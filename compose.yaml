@@ -1,0 +1,20 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    init: true
+    # Debe coincidir con el dueño de ./datos (id -u e id -g).
+    user: "${USUARIO:-1000:1000}"
+    environment:
+      CARPETA_DATOS: /datos
+      PORT: "3000"
+    volumes:
+      - ./datos:/datos
+    # Solo accesible desde el propio servidor; a internet sale por nginx.
+    ports:
+      - "127.0.0.1:${PUERTO:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/salud"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
